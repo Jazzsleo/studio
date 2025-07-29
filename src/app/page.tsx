@@ -82,9 +82,9 @@ export default function Home() {
         videoRef.current.srcObject = stream;
       }
 
-      // @ts-ignore
       const capabilities = currentTrack.getCapabilities();
-      if ('torch' in capabilities) {
+      // @ts-ignore
+      if (capabilities.torch) {
         setTorchSupported(true);
       } else {
         setTorchSupported(false);
@@ -491,5 +491,3 @@ export default function Home() {
     </main>
   );
 }
-
-    
