@@ -3,7 +3,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
-import ReactCrop, { type Crop, centerCrop, makeAspectCrop } from "react-image-crop";
+import Cropper from "cropperjs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,37 +11,14 @@ import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { Camera, Upload, CropIcon, FileDown, RefreshCw, Loader2, AlertCircle } from "lucide-react";
 import { jsPDF } from "jspdf";
-import 'react-image-crop/dist/ReactCrop.css';
+import 'cropperjs/dist/cropper.css';
 import { db, storage, isFirebaseConfigured } from "@/lib/firebase";
 import { addDoc, collection } from "firebase/firestore";
 import { ref, uploadString, getDownloadURL } from "firebase/storage";
 
-function centerAspectCrop(
-  mediaWidth: number,
-  mediaHeight: number,
-  aspect: number
-): Crop {
-  return centerCrop(
-    makeAspectCrop(
-      {
-        unit: 'px',
-        width: mediaWidth * 0.9,
-      },
-      aspect,
-      mediaWidth,
-      mediaHeight
-    ),
-    mediaWidth,
-    mediaHeight
-  );
-}
-
 export default function Home() {
   const { toast } = useToast();
   const [imgSrc, setImgSrc] = useState("");
-  const [crop, setCrop] = useState<Crop>();
-  const [completedCrop, setCompletedCrop] = useState<Crop>();
-  const [aspect, setAspect] = useState<number | undefined>(undefined);
   const [croppedImageUrl, setCroppedImageUrl] = useState<string | null>(null);
   
   const [step, setStep] = useState<"select" | "crop" | "download">("select");
@@ -49,10 +26,10 @@ export default function Home() {
   const [isWebcamOpen, setIsWebcamOpen] = useState(false);
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
 
-
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+  const cropperRef = useRef<Cropper | null>(null);
 
   useEffect(() => {
     if (isWebcamOpen) {
@@ -80,6 +57,34 @@ export default function Home() {
     }
   }, [isWebcamOpen, toast]);
 
+   useEffect(() => {
+    if (imgSrc && imgRef.current && step === 'crop') {
+      if (cropperRef.current) {
+        cropperRef.current.destroy();
+      }
+      const cropper = new Cropper(imgRef.current, {
+        viewMode: 1,
+        responsive: true,
+        autoCropArea: 1,
+        scalable: false,
+        zoomable: false,
+        background: false,
+        ready() {
+           // Ensure we don't have a crop box initially
+           this.cropper.clear();
+        }
+      });
+      cropperRef.current = cropper;
+    }
+
+    return () => {
+      if (cropperRef.current) {
+        cropperRef.current.destroy();
+        cropperRef.current = null;
+      }
+    };
+  }, [imgSrc, step]);
+
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
       const file = e.target.files[0];
@@ -91,13 +96,12 @@ export default function Home() {
         });
         return;
       }
-      setCrop(undefined); // Makes crop preview update between images.
       const reader = new FileReader();
-      reader.addEventListener("load", () =>
-        setImgSrc(reader.result?.toString() || "")
-      );
-      reader.readAsDataURL(e.target.files[0]);
-      setStep("crop");
+      reader.addEventListener("load", () => {
+        setImgSrc(reader.result?.toString() || "");
+        setStep("crop");
+      });
+      reader.readAsDataURL(file);
     }
   };
 
@@ -130,59 +134,19 @@ export default function Home() {
     setHasCameraPermission(null);
   };
 
-  function onImageLoad(e: React.SyntheticEvent<HTMLImageElement>) {
-    const { width, height } = e.currentTarget;
-    const newCrop = centerAspectCrop(width, height, aspect || (width/height));
-    setCrop(newCrop);
-    setCompletedCrop(newCrop); // Set initial crop
-  }
-
-  const getCroppedImg = (image: HTMLImageElement, crop: Crop, canvas: HTMLCanvasElement): string | null => {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-        console.error('No 2d context');
-        return null;
-    }
-
-    // This is the crucial part: getting the scale between the displayed image
-    // size and the actual (natural) image size.
-    const scaleX = image.naturalWidth / image.width;
-    const scaleY = image.naturalHeight / image.height;
-
-    // The crop coordinates from react-image-crop are in displayed image pixels.
-    // We need to scale them to the natural image pixels.
-    const cropX = crop.x * scaleX;
-    const cropY = crop.y * scaleY;
-    const cropWidth = crop.width * scaleX;
-    const cropHeight = crop.height * scaleY;
-
-    // Set the canvas size to the size of the crop area on the natural image.
-    // This ensures the output is pixel-perfect.
-    canvas.width = cropWidth;
-    canvas.height = cropHeight;
-
-    // Draw the relevant part of the original image onto the canvas.
-    // The source (from original image) is defined by cropX, cropY, cropWidth, cropHeight.
-    // The destination (on the canvas) is (0, 0) and takes up the entire canvas.
-    ctx.drawImage(
-      image,
-      cropX,
-      cropY,
-      cropWidth,
-      cropHeight,
-      0,
-      0,
-      cropWidth,
-      cropHeight
-    );
-    
-    // Return the result as a data URL.
-    return canvas.toDataURL('image/jpeg', 0.95);
-  };
-
   const handleCrop = () => {
-      if (completedCrop?.width && completedCrop?.height && imgRef.current && canvasRef.current) {
-          const croppedDataUrl = getCroppedImg(imgRef.current, completedCrop, canvasRef.current);
+      if (!cropperRef.current || !cropperRef.current.getCroppedCanvas()) {
+         toast({
+          variant: "destructive",
+          title: "No Crop Area Selected",
+          description: "Please draw a crop box on the image before proceeding.",
+        });
+        return;
+      }
+      
+      const croppedCanvas = cropperRef.current.getCroppedCanvas();
+      if (croppedCanvas) {
+          const croppedDataUrl = croppedCanvas.toDataURL('image/jpeg', 0.95);
           setCroppedImageUrl(croppedDataUrl);
           setStep("download");
       }
@@ -222,7 +186,7 @@ export default function Home() {
                     imageUrl: downloadURL,
                     createdAt: new Date(),
                     fileName: `${fileName}.jpg`,
-                    user: "anonymous" // In a real app, you would save user information here.
+                    user: "anonymous" 
                 });
 
                 toast({
@@ -249,8 +213,6 @@ export default function Home() {
 
   const reset = () => {
     setImgSrc("");
-    setCrop(undefined);
-    setCompletedCrop(undefined);
     setCroppedImageUrl(null);
     setIsLoading(false);
     setStep("select");
@@ -321,31 +283,20 @@ export default function Home() {
           <>
             <CardHeader>
               <CardTitle className="text-2xl font-bold tracking-tight text-center">Crop Your Image</CardTitle>
-              <CardDescription className="text-center">Adjust the selection to crop your image before converting.</CardDescription>
+              <CardDescription className="text-center">Draw a box on the image to select the area to crop.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-4">
-              {imgSrc && (
-                <ReactCrop
-                  crop={crop}
-                  onChange={(_, percentCrop) => setCrop(percentCrop)}
-                  onComplete={(c) => setCompletedCrop(c)}
-                  aspect={aspect}
-                  className="max-h-[60vh]"
-                >
-                  <Image
+               <div className="max-h-[60vh] w-full">
+                  <img
                     ref={imgRef}
                     alt="Crop me"
                     src={imgSrc}
-                    width={800}
-                    height={600}
-                    onLoad={onImageLoad}
-                    className="object-contain"
+                    style={{ display: 'block', maxWidth: '100%' }}
                   />
-                </ReactCrop>
-              )}
+                </div>
             </CardContent>
             <CardFooter className="flex justify-center gap-4">
-              <Button onClick={handleCrop} size="lg" disabled={!completedCrop?.width}>
+              <Button onClick={handleCrop} size="lg">
                 <CropIcon className="mr-2" />
                 Crop Image
               </Button>
