@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter }
 import { Input } from "@/components/ui/input";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
-import { Camera, Upload, CropIcon, FileDown, RefreshCw, Loader2, AlertCircle } from "lucide-react";
+import { Camera, Upload, CropIcon, FileDown, RefreshCw, Loader2, AlertCircle, Zap, ZapOff } from "lucide-react";
 import { jsPDF } from "jspdf";
 import 'cropperjs/dist/cropper.css';
 import { db, storage, isFirebaseConfigured } from "@/lib/firebase";
@@ -25,6 +25,9 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
   const [isWebcamOpen, setIsWebcamOpen] = useState(false);
   const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+  const [torchSupported, setTorchSupported] = useState(false);
+  const [torchOn, setTorchOn] = useState(false);
+  const [activeStream, setActiveStream] = useState<MediaStream | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -36,28 +39,42 @@ export default function Home() {
       const getCameraPermission = async () => {
         // Prefer rear camera on mobile devices
         const videoConstraints = {
-          video: {
-            facingMode: { exact: "environment" }
-          }
+          facingMode: { exact: "environment" }
         };
 
         try {
-          const stream = await navigator.mediaDevices.getUserMedia(videoConstraints);
+          const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints });
           setHasCameraPermission(true);
+          setActiveStream(stream);
 
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
           }
+
+          const [track] = stream.getVideoTracks();
+          const capabilities = track.getCapabilities();
+          if (capabilities.torch) {
+            setTorchSupported(true);
+          }
+
         } catch (err) {
             console.log("Could not get rear camera, trying default");
             // If rear camera fails, try default camera
             try {
                 const stream = await navigator.mediaDevices.getUserMedia({ video: true });
                 setHasCameraPermission(true);
+                setActiveStream(stream);
 
                 if (videoRef.current) {
                     videoRef.current.srcObject = stream;
                 }
+
+                const [track] = stream.getVideoTracks();
+                const capabilities = track.getCapabilities();
+                if (capabilities.torch) {
+                    setTorchSupported(true);
+                }
+
             } catch (error) {
                 console.error('Error accessing camera:', error);
                 setHasCameraPermission(false);
@@ -72,7 +89,15 @@ export default function Home() {
       };
 
       getCameraPermission();
+    } else {
+        if(activeStream) {
+            activeStream.getTracks().forEach(track => track.stop());
+            setActiveStream(null);
+            setTorchOn(false);
+            setTorchSupported(false);
+        }
     }
+     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isWebcamOpen, toast]);
 
    useEffect(() => {
@@ -83,13 +108,19 @@ export default function Home() {
       const cropper = new Cropper(imgRef.current, {
         viewMode: 1,
         responsive: true,
-        autoCropArea: 1,
+        autoCropArea: 0.8,
         scalable: false,
         zoomable: false,
         background: false,
+        movable: true,
         ready() {
-           // Ensure we don't have a crop box initially
-           this.cropper.clear();
+           // Ensure we have a crop box initially, but not covering the whole image
+           this.cropper.setCropBoxData({
+             left: this.cropper.getContainerData().width * 0.1,
+             top: this.cropper.getContainerData().height * 0.1,
+             width: this.cropper.getContainerData().width * 0.8,
+             height: this.cropper.getContainerData().height * 0.8,
+           });
         }
       });
       cropperRef.current = cropper;
@@ -150,7 +181,29 @@ export default function Home() {
     }
     setIsWebcamOpen(false);
     setHasCameraPermission(null);
+    setTorchOn(false);
+    setTorchSupported(false);
   };
+
+  const toggleTorch = async () => {
+    if (activeStream && torchSupported) {
+      const [track] = activeStream.getVideoTracks();
+      try {
+        await track.applyConstraints({
+          advanced: [{ torch: !torchOn }],
+        });
+        setTorchOn(!torchOn);
+      } catch (error) {
+        console.error("Error toggling torch:", error);
+        toast({
+          variant: "destructive",
+          title: "Torch Error",
+          description: "Could not toggle the flashlight.",
+        });
+      }
+    }
+  };
+
 
   const handleCrop = () => {
       if (!cropperRef.current || !cropperRef.current.getCroppedCanvas()) {
@@ -278,6 +331,11 @@ export default function Home() {
                     {hasCameraPermission === true && (
                         <div className="flex gap-4">
                             <Button onClick={captureFromWebcam} className="bg-accent hover:bg-accent/90">Capture Photo</Button>
+                             {torchSupported && (
+                                <Button onClick={toggleTorch} variant="outline" size="icon" title={torchOn ? "Turn Flashlight Off" : "Turn Flashlight On"}>
+                                    {torchOn ? <ZapOff /> : <Zap />}
+                                </Button>
+                            )}
                             <Button variant="outline" onClick={stopWebcam}>Cancel</Button>
                         </div>
                     )}
@@ -370,3 +428,5 @@ export default function Home() {
     </main>
   );
 }
+
+    
