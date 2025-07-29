@@ -82,10 +82,18 @@ export default function Home() {
         videoRef.current.srcObject = stream;
       }
 
-      const capabilities = currentTrack.getCapabilities();
-      // @ts-ignore
-      if (capabilities.torch) {
-        setTorchSupported(true);
+      // Check for torch/flashlight support
+      if ('ImageCapture' in window) {
+        try {
+          const imageCapture = new ImageCapture(currentTrack);
+          const photoCapabilities = await imageCapture.getPhotoCapabilities();
+          if (photoCapabilities.torch) {
+            setTorchSupported(true);
+          }
+        } catch (e) {
+          console.error("Could not get photo capabilities:", e)
+          setTorchSupported(false);
+        }
       } else {
         setTorchSupported(false);
       }
@@ -219,14 +227,20 @@ export default function Home() {
   };
 
   const toggleTorch = async () => {
-    if (activeStream && torchSupported) {
+    if (activeStream && 'ImageCapture' in window) {
       const [track] = activeStream.getVideoTracks();
+      const imageCapture = new ImageCapture(track);
       try {
-        await track.applyConstraints({
-          // @ts-ignore
-          advanced: [{ torch: !torchOn }],
-        });
-        setTorchOn(!torchOn);
+        const photoCapabilities = await imageCapture.getPhotoCapabilities();
+        if(photoCapabilities.torch) {
+            await track.applyConstraints({
+              // @ts-ignore
+              advanced: [{ torch: !torchOn }],
+            });
+            setTorchOn(!torchOn);
+        } else {
+             toast({ variant: "destructive", title: "Torch Not Supported" });
+        }
       } catch (error) {
         console.error("Error toggling torch:", error);
         toast({
@@ -484,10 +498,10 @@ export default function Home() {
         </DialogContent>
       </Dialog>
       
-      <div className="text-center p-4 text-sm font-semibold animate-rainbow-text">
-        Created by :- T.H.R Tharaka, NPE PS
-      </div>
+      <p id="credit">Created by :- T.H.R Tharaka, NPE PS</p>
       <canvas ref={canvasRef} className="hidden" />
     </main>
   );
 }
+
+    

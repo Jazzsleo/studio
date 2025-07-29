@@ -89,17 +89,23 @@ body {
 }
 
 @layer utilities {
-  @keyframes rainbow-text {
-    0% { color: hsl(0, 80%, 60%); }
-    14% { color: hsl(30, 80%, 60%); }
-    28% { color: hsl(60, 80%, 60%); }
-    42% { color: hsl(120, 80%, 60%); }
-    57% { color: hsl(180, 80%, 60%); }
-    71% { color: hsl(240, 80%, 60%); }
-    85% { color: hsl(300, 80%, 60%); }
-    100% { color: hsl(360, 80%, 60%); }
+  #credit {
+    position: fixed;
+    bottom: 10px;
+    width: 100%;
+    text-align: center;
+    font-weight: bold;
+    animation: rainbowText 5s infinite;
   }
-  .animate-rainbow-text {
-    animation: rainbow-text 8s linear infinite;
+  
+  @keyframes rainbowText {
+    0% { color: red; }
+    20% { color: orange; }
+    40% { color: yellow; }
+    60% { color: green; }
+    80% { color: blue; }
+    100% { color: violet; }
   }
 }
+
+    
