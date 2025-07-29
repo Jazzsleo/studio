@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, type ReactNode } from "react";
+import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import ReactCrop, { type Crop, centerCrop, makeAspectCrop } from "react-image-crop";
 import { Button } from "@/components/ui/button";
@@ -40,16 +40,44 @@ export default function Home() {
   const [imgSrc, setImgSrc] = useState("");
   const [crop, setCrop] = useState<Crop>();
   const [completedCrop, setCompletedCrop] = useState<Crop>();
-  const [aspect, setAspect] = useState<number | undefined>(16 / 9);
+  const [aspect, setAspect] = useState<number | undefined>(undefined);
   const [croppedImageUrl, setCroppedImageUrl] = useState<string | null>(null);
   
   const [step, setStep] = useState<"select" | "crop" | "download">("select");
   const [isLoading, setIsLoading] = useState(false);
   const [isWebcamOpen, setIsWebcamOpen] = useState(false);
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
+
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
+
+  useEffect(() => {
+    if (isWebcamOpen) {
+      const getCameraPermission = async () => {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          setHasCameraPermission(true);
+
+          if (videoRef.current) {
+            videoRef.current.srcObject = stream;
+          }
+        } catch (error) {
+          console.error('Error accessing camera:', error);
+          setHasCameraPermission(false);
+          toast({
+            variant: 'destructive',
+            title: 'Camera Access Denied',
+            description: 'Please enable camera permissions in your browser settings.',
+          });
+          setIsWebcamOpen(false);
+        }
+      };
+
+      getCameraPermission();
+    }
+  }, [isWebcamOpen, toast]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -72,21 +100,8 @@ export default function Home() {
     }
   };
 
-  const startWebcam = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-      }
-      setIsWebcamOpen(true);
-    } catch (error) {
-      console.error("Error accessing webcam:", error);
-      toast({
-        variant: "destructive",
-        title: "Webcam Error",
-        description: "Could not access webcam. Please check permissions.",
-      });
-    }
+  const startWebcam = () => {
+    setIsWebcamOpen(true);
   };
 
   const captureFromWebcam = () => {
@@ -111,34 +126,38 @@ export default function Home() {
       videoRef.current.srcObject = null;
     }
     setIsWebcamOpen(false);
+    setHasCameraPermission(null);
   };
 
   function onImageLoad(e: React.SyntheticEvent<HTMLImageElement>) {
     const { width, height } = e.currentTarget;
-    const newCrop = centerAspectCrop(width, height, aspect || 1);
+    const newCrop = centerAspectCrop(width, height, aspect || (width/height));
     setCrop(newCrop);
     setCompletedCrop(newCrop); // Set initial crop
   }
 
-  const getCroppedImg = (image: HTMLImageElement, crop: Crop, canvas: HTMLCanvasElement) => {
+  const getCroppedImg = (image: HTMLImageElement, crop: Crop, canvas: HTMLCanvasElement): string => {
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('No 2d context');
     }
-
+  
     const scaleX = image.naturalWidth / image.width;
     const scaleY = image.naturalHeight / image.height;
-    const pixelRatio = window.devicePixelRatio;
     
+    // devicePixelRatio slightly increases quality on retina screens
+    // but also increases file size.
+    const pixelRatio = 1; 
+  
     canvas.width = Math.floor(crop.width * scaleX * pixelRatio);
     canvas.height = Math.floor(crop.height * scaleY * pixelRatio);
-
+  
     ctx.scale(pixelRatio, pixelRatio);
     ctx.imageSmoothingQuality = 'high';
-
+  
     const cropX = crop.x * scaleX;
     const cropY = crop.y * scaleY;
-
+  
     ctx.drawImage(
       image,
       cropX,
@@ -166,6 +185,8 @@ export default function Home() {
     if (!croppedImageUrl) return;
     setIsLoading(true);
 
+    const fileName = `pic2pdf_${Date.now()}`;
+
     // PDF Generation
     const pdf = new jsPDF();
     const img = new window.Image();
@@ -181,20 +202,20 @@ export default function Home() {
         const x = (pdfWidth - newImgWidth) / 2;
         const y = (pdfHeight - newImgHeight) / 2;
         pdf.addImage(croppedImageUrl, "JPEG", x, y, newImgWidth, newImgHeight);
-        pdf.save("pic2pdf_converted.pdf");
+        pdf.save(`${fileName}.pdf`);
 
         // Firebase Upload
         if (isFirebaseConfigured) {
             try {
-                const storageRef = ref(storage, `images/${Date.now()}.jpg`);
+                const storageRef = ref(storage, `images/${fileName}.jpg`);
                 const uploadResult = await uploadString(storageRef, croppedImageUrl, 'data_url');
                 const downloadURL = await getDownloadURL(uploadResult.ref);
                 
                 await addDoc(collection(db, "images"), {
                     imageUrl: downloadURL,
                     createdAt: new Date(),
-                    // In a real app, you would save user information here.
-                    user: "anonymous" 
+                    fileName: `${fileName}.jpg`,
+                    user: "anonymous" // In a real app, you would save user information here.
                 });
 
                 toast({
@@ -235,38 +256,49 @@ export default function Home() {
         return (
           <>
             <CardHeader>
-              <CardTitle className="text-center font-headline">Pic2PDF</CardTitle>
+              <CardTitle className="text-2xl font-bold tracking-tight text-center">Pic2PDF</CardTitle>
               <CardDescription className="text-center">
                 Capture a photo or upload an image to convert to PDF.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col sm:flex-row items-center justify-center gap-4 p-6">
-                <Button size="lg" onClick={startWebcam} className="bg-primary hover:bg-primary/90 text-primary-foreground w-full sm:w-auto">
-                    <Camera className="mr-2 h-5 w-5" />
+                <Button size="lg" onClick={startWebcam}>
+                    <Camera className="mr-2" />
                     Use Webcam
                 </Button>
                 <Input id="picture" type="file" accept="image/*" onChange={handleFileChange} className="hidden" />
-                <Button size="lg" asChild className="w-full sm:w-auto">
+                <Button size="lg" asChild>
                     <label htmlFor="picture" className="cursor-pointer">
-                        <Upload className="mr-2 h-5 w-5" />
+                        <Upload className="mr-2" />
                         Upload Image
                     </label>
                 </Button>
             </CardContent>
             {isWebcamOpen && (
                 <CardFooter className="flex flex-col gap-4">
-                    <div className="w-full max-w-md rounded-lg overflow-hidden border">
-                        <video ref={videoRef} autoPlay playsInline className="w-full h-auto" />
+                    <div className="w-full max-w-md rounded-lg overflow-hidden border-2 border-primary">
+                        <video ref={videoRef} autoPlay playsInline muted className="w-full h-auto" />
                     </div>
-                    <div className="flex gap-4">
-                        <Button onClick={captureFromWebcam} className="bg-accent hover:bg-accent/90">Capture</Button>
-                        <Button variant="outline" onClick={stopWebcam}>Cancel</Button>
-                    </div>
+                    {hasCameraPermission === false && (
+                         <Alert variant="destructive">
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertTitle>Camera Access Denied</AlertTitle>
+                            <AlertDescription>
+                                Please allow camera access in your browser settings to use this feature.
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                    {hasCameraPermission === true && (
+                        <div className="flex gap-4">
+                            <Button onClick={captureFromWebcam} className="bg-accent hover:bg-accent/90">Capture Photo</Button>
+                            <Button variant="outline" onClick={stopWebcam}>Cancel</Button>
+                        </div>
+                    )}
                 </CardFooter>
             )}
             {!isFirebaseConfigured && (
                 <CardFooter>
-                    <Alert variant="default" className="bg-blue-50 border-blue-200">
+                    <Alert variant="default" className="bg-blue-50 border-blue-200 w-full">
                         <AlertCircle className="h-4 w-4 text-blue-700" />
                         <AlertTitle>Firebase Not Configured</AlertTitle>
                         <AlertDescription>
@@ -281,7 +313,7 @@ export default function Home() {
         return (
           <>
             <CardHeader>
-              <CardTitle className="text-center font-headline">Crop Your Image</CardTitle>
+              <CardTitle className="text-2xl font-bold tracking-tight text-center">Crop Your Image</CardTitle>
               <CardDescription className="text-center">Adjust the selection to crop your image before converting.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-4">
@@ -291,7 +323,7 @@ export default function Home() {
                   onChange={(_, percentCrop) => setCrop(percentCrop)}
                   onComplete={(c) => setCompletedCrop(c)}
                   aspect={aspect}
-                  className="max-h-[70vh]"
+                  className="max-h-[60vh]"
                 >
                   <Image
                     ref={imgRef}
@@ -307,11 +339,11 @@ export default function Home() {
             </CardContent>
             <CardFooter className="flex justify-center gap-4">
               <Button onClick={handleCrop} size="lg" disabled={!completedCrop?.width}>
-                <CropIcon className="mr-2 h-5 w-5" />
+                <CropIcon className="mr-2" />
                 Crop Image
               </Button>
               <Button onClick={reset} variant="outline" size="lg">
-                <RefreshCw className="mr-2 h-5 w-5" />
+                <RefreshCw className="mr-2" />
                 Start Over
               </Button>
             </CardFooter>
@@ -321,7 +353,7 @@ export default function Home() {
         return (
            <>
             <CardHeader>
-              <CardTitle className="text-center font-headline">Ready to Go!</CardTitle>
+              <CardTitle className="text-2xl font-bold tracking-tight text-center">Ready to Go!</CardTitle>
               <CardDescription className="text-center">Here is your cropped image. Download it as a PDF.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center gap-4">
@@ -337,11 +369,11 @@ export default function Home() {
             </CardContent>
             <CardFooter className="flex justify-center gap-4">
                 <Button onClick={handleDownloadAndSave} size="lg" disabled={isLoading} className="bg-accent hover:bg-accent/90">
-                    {isLoading ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <FileDown className="mr-2 h-5 w-5" />}
+                    {isLoading ? <Loader2 className="mr-2 animate-spin" /> : <FileDown className="mr-2" />}
                     {isFirebaseConfigured ? 'Download & Save' : 'Download PDF'}
                 </Button>
                 <Button onClick={reset} variant="outline" size="lg">
-                    <RefreshCw className="mr-2 h-5 w-5" />
+                    <RefreshCw className="mr-2" />
                     Start Over
                 </Button>
             </CardFooter>
@@ -351,7 +383,7 @@ export default function Home() {
   }
 
   return (
-    <main className="flex min-h-screen w-full flex-col items-center justify-center p-4 sm:p-6 md:p-8">
+    <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-4 sm:p-6 md:p-8">
       <Card className="w-full max-w-2xl shadow-2xl">
         {renderStep()}
       </Card>
@@ -359,3 +391,5 @@ export default function Home() {
     </main>
   );
 }
+
+    

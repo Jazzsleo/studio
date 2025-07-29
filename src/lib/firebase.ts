@@ -11,8 +11,8 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
-let app: FirebaseApp;
-export const isFirebaseConfigured = firebaseConfig.apiKey && firebaseConfig.projectId;
+let app: FirebaseApp | undefined = undefined;
+export const isFirebaseConfigured = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
 
 if (isFirebaseConfigured) {
   if (!getApps().length) {
@@ -21,13 +21,12 @@ if (isFirebaseConfigured) {
     app = getApps()[0];
   }
 } else {
-    console.warn("Firebase is not configured. Please add your Firebase credentials to .env.local");
+    console.warn("Firebase is not configured. Please add your Firebase credentials to .env.local to enable cloud features.");
 }
 
-
-// @ts-ignore
-const db = isFirebaseConfigured ? getFirestore(app) : null;
-// @ts-ignore
-const storage = isFirebaseConfigured ? getStorage(app) : null;
+const db = app ? getFirestore(app) : null;
+const storage = app ? getStorage(app) : null;
 
 export { db, storage };
+
+    
