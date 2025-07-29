@@ -229,24 +229,18 @@ export default function Home() {
   const toggleTorch = async () => {
     if (activeStream && 'ImageCapture' in window) {
       const [track] = activeStream.getVideoTracks();
-      const imageCapture = new ImageCapture(track);
       try {
-        const photoCapabilities = await imageCapture.getPhotoCapabilities();
-        if(photoCapabilities.torch) {
             await track.applyConstraints({
               // @ts-ignore
               advanced: [{ torch: !torchOn }],
             });
             setTorchOn(!torchOn);
-        } else {
-             toast({ variant: "destructive", title: "Torch Not Supported" });
-        }
       } catch (error) {
         console.error("Error toggling torch:", error);
         toast({
           variant: "destructive",
           title: "Torch Error",
-          description: "Could not toggle the flashlight.",
+          description: "Could not toggle the flashlight. This feature may not be supported on your device/browser.",
         });
       }
     }
