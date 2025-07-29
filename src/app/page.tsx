@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useRef, useEffect } from "react";
@@ -23,7 +24,7 @@ function centerAspectCrop(
   return centerCrop(
     makeAspectCrop(
       {
-        unit: 'px', // Use pixels for more direct control
+        unit: 'px',
         width: mediaWidth * 0.9,
       },
       aspect,
@@ -136,49 +137,49 @@ export default function Home() {
     setCompletedCrop(newCrop); // Set initial crop
   }
 
-  const getCroppedImg = (image: HTMLImageElement, crop: Crop, canvas: HTMLCanvasElement): string => {
+  const getCroppedImg = (image: HTMLImageElement, crop: Crop, canvas: HTMLCanvasElement): string | null => {
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-        throw new Error('No 2d context');
+        console.error('No 2d context');
+        return null;
     }
 
+    // This is the crucial part: getting the scale between the displayed image
+    // size and the actual (natural) image size.
     const scaleX = image.naturalWidth / image.width;
     const scaleY = image.naturalHeight / image.height;
-    
-    const pixelRatio = window.devicePixelRatio || 1;
 
-    canvas.width = Math.floor(crop.width * scaleX * pixelRatio);
-    canvas.height = Math.floor(crop.height * scaleY * pixelRatio);
-
-    ctx.scale(pixelRatio, pixelRatio);
-    ctx.imageSmoothingQuality = 'high';
-
+    // The crop coordinates from react-image-crop are in displayed image pixels.
+    // We need to scale them to the natural image pixels.
     const cropX = crop.x * scaleX;
     const cropY = crop.y * scaleY;
     const cropWidth = crop.width * scaleX;
     const cropHeight = crop.height * scaleY;
-    
-    // The destination x,y,w,h are in the scaled canvas space.
-    const destX = 0;
-    const destY = 0;
-    const destWidth = crop.width * scaleX;
-    const destHeight = crop.height * scaleY;
 
+    // Set the canvas size to the size of the crop area on the natural image.
+    // This ensures the output is pixel-perfect.
+    canvas.width = cropWidth;
+    canvas.height = cropHeight;
+
+    // Draw the relevant part of the original image onto the canvas.
+    // The source (from original image) is defined by cropX, cropY, cropWidth, cropHeight.
+    // The destination (on the canvas) is (0, 0) and takes up the entire canvas.
     ctx.drawImage(
       image,
       cropX,
       cropY,
       cropWidth,
       cropHeight,
-      destX,
-      destY,
-      destWidth,
-      destHeight
+      0,
+      0,
+      cropWidth,
+      cropHeight
     );
     
+    // Return the result as a data URL.
     return canvas.toDataURL('image/jpeg', 0.95);
   };
-  
+
   const handleCrop = () => {
       if (completedCrop?.width && completedCrop?.height && imgRef.current && canvasRef.current) {
           const croppedDataUrl = getCroppedImg(imgRef.current, completedCrop, canvasRef.current);
