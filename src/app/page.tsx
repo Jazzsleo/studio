@@ -431,7 +431,7 @@ export default function Home() {
       <Card className="w-full max-w-2xl shadow-2xl relative">
         {renderStep()}
       </Card>
-      <div className="text-center p-4 text-sm text-muted-foreground animate-credit-pulse">
+      <div className="text-center p-4 text-sm font-semibold animate-rainbow-text">
         Created by :- T.H.R Tharaka, NPE PS
       </div>
       <canvas ref={canvasRef} className="hidden" />
