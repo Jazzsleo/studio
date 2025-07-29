@@ -429,11 +429,11 @@ export default function Home() {
   return (
     <main className="flex min-h-screen w-full flex-col items-center justify-center bg-background p-4 sm:p-6 md:p-8">
       <Card className="w-full max-w-2xl shadow-2xl relative">
-        <div className="absolute top-2 right-2 text-xs text-muted-foreground bg-background/50 px-2 py-1 rounded">
-          Created by :- T.H.R Tharaka, NPE PS
-        </div>
         {renderStep()}
       </Card>
+      <div className="text-center p-4 text-sm text-muted-foreground animate-credit-pulse">
+        Created by :- T.H.R Tharaka, NPE PS
+      </div>
       <canvas ref={canvasRef} className="hidden" />
     </main>
   );
