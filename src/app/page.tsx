@@ -51,28 +51,32 @@ export default function Home() {
       const devices = await navigator.mediaDevices.enumerateDevices();
       const videoDevices = devices.filter(device => device.kind === 'videoinput');
       setCameraDevices(videoDevices);
+       const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
-      let stream: MediaStream;
+      const constraints: MediaStreamConstraints = {
+        video: {}
+      };
+
       if (deviceId) {
-        stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } } });
-        setCurrentCamera(deviceId);
-      } else {
-        const rearCamera = videoDevices.find(device => device.label.toLowerCase().includes('back') || device.label.toLowerCase().includes('rear'));
-        const preferredDeviceId = rearCamera ? rearCamera.deviceId : videoDevices[0]?.deviceId;
-        stream = await navigator.mediaDevices.getUserMedia({ video: preferredDeviceId ? { deviceId: { exact: preferredDeviceId } } : true });
-        setCurrentCamera(preferredDeviceId);
+        (constraints.video as MediaTrackConstraints).deviceId = { exact: deviceId };
+      } else if (isMobile) {
+        (constraints.video as MediaTrackConstraints).facingMode = { ideal: 'environment' };
       }
 
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const currentTrack = stream.getVideoTracks()[0];
+      const currentDeviceId = currentTrack.getSettings().deviceId;
+      
       setHasCameraPermission(true);
       setActiveStream(stream);
+      setCurrentCamera(currentDeviceId);
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
 
-      const [track] = stream.getVideoTracks();
       // @ts-ignore
-      const capabilities = track.getCapabilities();
+      const capabilities = currentTrack.getCapabilities();
       if (capabilities.torch) {
         setTorchSupported(true);
       } else {
@@ -178,7 +182,6 @@ export default function Home() {
       const currentIndex = cameraDevices.findIndex(device => device.deviceId === currentCamera);
       const nextIndex = (currentIndex + 1) % cameraDevices.length;
       const nextDevice = cameraDevices[nextIndex];
-      setCurrentCamera(nextDevice.deviceId);
       startStream(nextDevice.deviceId);
     }
   };
