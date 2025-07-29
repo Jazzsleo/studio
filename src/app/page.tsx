@@ -34,22 +34,40 @@ export default function Home() {
   useEffect(() => {
     if (isWebcamOpen) {
       const getCameraPermission = async () => {
+        // Prefer rear camera on mobile devices
+        const videoConstraints = {
+          video: {
+            facingMode: { exact: "environment" }
+          }
+        };
+
         try {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          const stream = await navigator.mediaDevices.getUserMedia(videoConstraints);
           setHasCameraPermission(true);
 
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
           }
-        } catch (error) {
-          console.error('Error accessing camera:', error);
-          setHasCameraPermission(false);
-          toast({
-            variant: 'destructive',
-            title: 'Camera Access Denied',
-            description: 'Please enable camera permissions in your browser settings.',
-          });
-          setIsWebcamOpen(false);
+        } catch (err) {
+            console.log("Could not get rear camera, trying default");
+            // If rear camera fails, try default camera
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+                setHasCameraPermission(true);
+
+                if (videoRef.current) {
+                    videoRef.current.srcObject = stream;
+                }
+            } catch (error) {
+                console.error('Error accessing camera:', error);
+                setHasCameraPermission(false);
+                toast({
+                    variant: 'destructive',
+                    title: 'Camera Access Denied',
+                    description: 'Please enable camera permissions in your browser settings.',
+                });
+                setIsWebcamOpen(false);
+            }
         }
       };
 
@@ -346,6 +364,9 @@ export default function Home() {
         {renderStep()}
       </Card>
       <canvas ref={canvasRef} className="hidden" />
+       <footer className="mt-8 text-center text-sm text-muted-foreground">
+        <p>Created by :- T.H.R Tharaka, NPE PS</p>
+      </footer>
     </main>
   );
 }
