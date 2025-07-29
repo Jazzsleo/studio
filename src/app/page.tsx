@@ -23,8 +23,8 @@ function centerAspectCrop(
   return centerCrop(
     makeAspectCrop(
       {
-        unit: '%',
-        width: 90,
+        unit: 'px', // Use pixels for more direct control
+        width: mediaWidth * 0.9,
       },
       aspect,
       mediaWidth,
@@ -141,33 +141,38 @@ export default function Home() {
     if (!ctx) {
       throw new Error('No 2d context');
     }
-  
+
     const scaleX = image.naturalWidth / image.width;
     const scaleY = image.naturalHeight / image.height;
-    
-    // devicePixelRatio slightly increases quality on retina screens
-    // but also increases file size.
-    const pixelRatio = 1; 
-  
-    canvas.width = Math.floor(crop.width * scaleX * pixelRatio);
-    canvas.height = Math.floor(crop.height * scaleY * pixelRatio);
-  
-    ctx.scale(pixelRatio, pixelRatio);
+    const pixelRatio = window.devicePixelRatio || 1;
+
+    canvas.width = Math.floor(crop.width * pixelRatio);
+    canvas.height = Math.floor(crop.height * pixelRatio);
+
+    ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     ctx.imageSmoothingQuality = 'high';
   
     const cropX = crop.x * scaleX;
     const cropY = crop.y * scaleY;
-  
+    const cropWidth = crop.width * scaleX;
+    const cropHeight = crop.height * scaleY;
+    
+    // The destination x,y,w,h are in the scaled canvas space.
+    const destX = 0;
+    const destY = 0;
+    const destWidth = crop.width;
+    const destHeight = crop.height;
+
     ctx.drawImage(
       image,
       cropX,
       cropY,
-      crop.width * scaleX,
-      crop.height * scaleY,
-      0,
-      0,
-      crop.width * scaleX,
-      crop.height * scaleY
+      cropWidth,
+      cropHeight,
+      destX,
+      destY,
+      destWidth,
+      destHeight
     );
     
     return canvas.toDataURL('image/jpeg', 0.9);
@@ -391,5 +396,3 @@ export default function Home() {
     </main>
   );
 }
-
-    
