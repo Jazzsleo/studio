@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Camera, Upload, CropIcon, FileDown, RefreshCw, Loader2, AlertCircle, Zap, ZapOff, SwitchCamera, Trash2, Library, FileCheck2 } from "lucide-react";
+import { Camera, Upload, CropIcon, FileDown, RefreshCw, Loader2, AlertCircle, Zap, ZapOff, SwitchCamera, Trash2, FileCheck2 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import 'cropperjs/dist/cropper.css';
 import { db, storage, isFirebaseConfigured } from "@/lib/firebase";
@@ -84,7 +84,7 @@ export default function Home() {
 
       // @ts-ignore
       const capabilities = currentTrack.getCapabilities();
-      if (capabilities.torch) {
+      if ('torch' in capabilities) {
         setTorchSupported(true);
       } else {
         setTorchSupported(false);
@@ -304,7 +304,7 @@ export default function Home() {
     const fileName = `pic2pdf_gallery_${Date.now()}`;
     pdf.save(`${fileName}.pdf`);
 
-    if (isFirebaseConfigured) {
+    if (isFirebaseConfigured && db && storage) {
         try {
             const pdfDataUri = pdf.output('datauristring');
             const storageRef = ref(storage, `pdfs/${fileName}.pdf`);
@@ -437,10 +437,10 @@ export default function Home() {
         )}
         
         <CardFooter className="flex flex-col sm:flex-row justify-center gap-4 pt-6">
-            {imageList.length > 0 && (
+            {imageList.filter(img => img.croppedSrc).length > 0 && (
                  <Button onClick={generateMultiPagePdf} size="lg" disabled={isLoading} className="bg-accent hover:bg-accent/90">
                     {isLoading ? <Loader2 className="mr-2 animate-spin" /> : <FileDown className="mr-2" />}
-                    Generate PDF
+                    Generate & Save PDF
                 </Button>
             )}
             {imageList.length > 0 && (
@@ -451,7 +451,7 @@ export default function Home() {
             )}
         </CardFooter>
 
-        {!isFirebaseConfigured && imageList.length === 0 && (
+        {!isFirebaseConfigured && imageList.length > 0 && (
             <CardFooter>
                 <Alert variant="default" className="bg-blue-50 border-blue-200 w-full">
                     <AlertCircle className="h-4 w-4 text-blue-700" />
@@ -491,3 +491,5 @@ export default function Home() {
     </main>
   );
 }
+
+    
